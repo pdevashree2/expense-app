@@ -75,6 +75,7 @@ h2{font-size:1.4rem}
 <select id="cat" aria-label="Category"></select>
 <select id="pay" aria-label="Paid by"><option>UPI</option><option>Cash</option><option>Card</option><option>Bank</option></select>
 <input id="date" type="date" aria-label="Date" required>
+<input id="detail" placeholder="What did you eat or buy?" aria-label="Item or place">
 <input id="note" placeholder="Note">
 <label><input id="rep" type="checkbox" style="width:auto"> Repeat monthly</label>
 <button id="add">Add entry</button>
@@ -100,6 +101,7 @@ h2{font-size:1.4rem}
 
 <section id="charts" hidden>
 <h2>Spending by category</h2><ul id="bycat"></ul>
+<h2>What and where</h2><ul id="details"></ul>
 <h2>Last 6 months</h2><p id="cmp"></p><ul id="trend"></ul>
 </section>
 
@@ -156,12 +158,12 @@ function render(){
   $('saved').textContent=money(S.goals.reduce((s,g)=>s+g.saved,0));
   options('cat',S.cats);options('filter',S.cats,'All categories');options('bcat',S.cats,'Overall');
   const q=$('q').value.toLowerCase(),f=$('filter').value;
-  fill('list',S.items.filter(x=>x.date.startsWith(m)&&(!f||x.cat===f)&&[x.note,x.cat,x.pay].join(' ').toLowerCase().includes(q))
+  fill('list',S.items.filter(x=>x.date.startsWith(m)&&(!f||x.cat===f)&&[x.detail,x.note,x.cat,x.pay].join(' ').toLowerCase().includes(q))
     .sort((a,b)=>b.date.localeCompare(a.date)).map(x=>row(
-      `${x.type==='in'?'+':'−'}${money(x.amt)} ${x.cat}, ${x.pay}, ${x.date} ${x.note||''}`,
-      [['Edit',()=>{editing=x.id;for(const k of ['type','amt','cat','pay','date','note'])$(k).value=x[k]||'';$('rep').checked=false;$('add').textContent='Save changes';show('home');$('f').scrollIntoView()}],drop('items',x)])),'No entries found.');
+      `${x.type==='in'?'+':'−'}${money(x.amt)} ${x.cat}, ${x.pay}, ${x.date} ${x.detail||''} ${x.note||''}`,
+      [['Edit',()=>{editing=x.id;for(const k of ['type','amt','cat','pay','date','detail','note'])$(k).value=x[k]||'';$('rep').checked=false;$('add').textContent='Save changes';show('home');$('f').scrollIntoView()}],drop('items',x)])),'No entries found.');
   fill('recent',S.items.filter(x=>x.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)
-    .map(x=>row(`${x.date}  ${x.cat}${x.note?', '+x.note:''}  ${x.type==='in'?'+':'−'}${money(x.amt)}`)),'No transactions this month.');
+    .map(x=>row(`${x.date}  ${x.cat}${x.detail?', '+x.detail:''}${x.note?', '+x.note:''}  ${x.type==='in'?'+':'−'}${money(x.amt)}`)),'No transactions this month.');
   fill('budgets',Object.entries(S.budgets).map(([c,limit])=>{
     const used=total(m,'out',c),pct=used/limit;
     const li=row(`${c||'Overall'}: ${money(used)} of ${money(limit)}${pct>1?', over budget':pct>=.8?', close to limit':''}`,[['Remove',()=>{delete S.budgets[c];commit()}]],[used,limit]);
@@ -184,6 +186,9 @@ function render(){
   const slices=cats.map(([c,v],i)=>{const from=at;at+=v/out*100;return `${colors[i%8]} ${from}% ${at}%`});
   $('donut').style.background=slices.length?`conic-gradient(${slices})`:'';
   fill('legend',cats.map(([c,v],i)=>{const li=row(`${c}: ${money(v)} (${Math.round(v/out*100)}%)`),d=document.createElement('i');d.style.background=colors[i%8];li.firstChild.prepend(d);return li}),'Add an expense to see the chart.');
+  const by={};
+  S.items.filter(x=>x.date.startsWith(m)&&x.type==='out').forEach(x=>{const d=(x.detail||'').trim()||'Not specified',k=x.cat+': '+d.toLowerCase();(by[k]=by[k]||{cat:x.cat,d,v:0,n:0});by[k].v+=x.amt;by[k].n++});
+  fill('details',Object.values(by).sort((a,b)=>a.cat.localeCompare(b.cat)||b.v-a.v).map(o=>row(`${o.cat}: ${o.d}, ${money(o.v)} (${o.n} ${o.n>1?'times':'time'})`)),'No spending this month.');
   const months=[-5,-4,-3,-2,-1,0].map(n=>shift(m,n)),vals=months.map(x=>total(x,'out'));
   fill('trend',months.map((x,i)=>row(`${x}: ${money(vals[i])}`,[],[vals[i],Math.max(...vals)])));
   const diff=vals[5]-vals[4];
@@ -192,7 +197,7 @@ function render(){
 }
 const submit=(id,fn)=>$(id).onsubmit=e=>{e.preventDefault();fn();e.target.reset();$('date').value=day;commit()};
 submit('f',()=>{
-  const x={id:editing||uid(),type:$('type').value,amt:+$('amt').value,cat:$('cat').value,pay:$('pay').value,date:$('date').value,note:$('note').value.trim()};
+  const x={id:editing||uid(),type:$('type').value,amt:+$('amt').value,cat:$('cat').value,pay:$('pay').value,date:$('date').value,detail:$('detail').value.trim(),note:$('note').value.trim()};
   S.items=S.items.filter(i=>i.id!==editing).concat(x);
   if($('rep').checked)S.reps.push({entry:x,day:+x.date.slice(8),last:x.date.slice(0,7)});
   $('month').value=x.date.slice(0,7);editing=null;$('add').textContent='Add entry';runRepeats();
@@ -217,7 +222,7 @@ async function download(filename,data){
 $('backup').onclick=()=>download('expense-backup.json',JSON.stringify(S));
 $('csv').onclick=()=>{
   const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
-  download('expenses.csv','\ufeff'+[['Date','Type','Amount','Category','Paid by','Note'],...S.items.map(x=>[x.date,x.type==='in'?'Income':'Expense',x.amt,x.cat,x.pay,x.note])].map(r=>r.map(cell).join(',')).join('\n'));
+  download('expenses.csv','\ufeff'+[['Date','Type','Amount','Category','Paid by','Item or place','Note'],...S.items.map(x=>[x.date,x.type==='in'?'Income':'Expense',x.amt,x.cat,x.pay,x.detail,x.note])].map(r=>r.map(cell).join(',')).join('\n'));
 };
 $('restore').onchange=async e=>{
   try{
@@ -229,6 +234,8 @@ $('restore').onchange=async e=>{
 const tabs=document.querySelectorAll('[data-t]');
 function show(t){tabs.forEach(b=>{$(b.dataset.t).hidden=b.dataset.t!==t;b.setAttribute('aria-pressed',b.dataset.t===t)})}
 tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
+const hints={Food:'What did you eat? e.g. Vada pav',Travel:'Where did you go? e.g. Home to office',Shopping:'What did you buy?',Bills:'Which bill?',Health:'Medicine, doctor or clinic?',Fun:'What or where?'};
+$('cat').onchange=()=>$('detail').placeholder=hints[$('cat').value]||'What or where?';
 ['month','q','filter'].forEach(id=>$(id).oninput=render);
 $('month').value=thisMonth;$('date').value=day;
 show('dash');runRepeats();commit();
