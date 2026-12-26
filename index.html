@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My expense tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#66764f">
+<meta name="claude:search" content="An expense manager in rupees. Track income and spending with categories and payment methods, set budgets and savings goals, repeat monthly bills, view charts, split bills, and back up or export the data.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap');
+
+:root{box-sizing:border-box;--bg:#eef3f1;--card:#fff;--ink:#14302b;--mute:#587069;--line:#c9d8d3;--accent:#0f6b57;--on:#fff;--bad:#b3261e;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10201c;--card:#182d28;--ink:#e6f1ed;--mute:#9ab5ad;--line:#2e4a43;--accent:#5fd0b0;--on:#0c231d;--bad:#ffb4ab;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10201c;--card:#182d28;--ink:#e6f1ed;--mute:#9ab5ad;--line:#2e4a43;--accent:#5fd0b0;--on:#0c231d;--bad:#ffb4ab;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h2{font-size:1.05rem;margin:1.5rem 0 .5rem}
+#bal{font-size:2.6rem;font-weight:750}
+nav{display:flex;gap:.5rem;margin:.75rem 0}
+form{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;background:var(--card);padding:.8rem;border-radius:12px;margin:.5rem 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem;width:100%;min-width:0}
+button{cursor:pointer}
+form button,[aria-pressed=true]{background:var(--accent);color:var(--on)}
+form button{grid-column:1/-1}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--line)}
+li span{flex:1;min-width:10rem;overflow-wrap:anywhere}
+li button,li input{width:auto;max-width:8rem;font-size:.85rem;padding:.25rem .5rem}
+progress{width:100%;height:8px;accent-color:var(--accent)}
+.bad{color:var(--bad)}
+[hidden]{display:none!important}
+
+:root{--bg:#fbf7f2;--card:#fffdfb;--ink:#35402f;--mute:#6b7263;--line:#ead9d2;--accent:#66764f;--on:#fff;--blush:#f7dcda}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d211a;--card:#272c23;--ink:#eef0e8;--mute:#b4baa9;--line:#424936;--accent:#b4c597;--on:#1d211a;--blush:#4a3233}}
+:root[data-theme="dark"]{--bg:#1d211a;--card:#272c23;--ink:#eef0e8;--mute:#b4baa9;--line:#424936;--accent:#b4c597;--on:#1d211a;--blush:#4a3233}
+main{max-width:54rem}
+h1,h2{font-family:'Cormorant Garamond',Georgia,serif}
+h1{font-size:2.3rem;text-align:center;margin:.5rem 0;background:var(--blush);border-radius:16px;padding:.6rem}
+h2{font-size:1.4rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:.75rem 0}
+.cards div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem;text-align:center;font-size:.85rem}
+.cards b{display:block;font-size:1.35rem}
+#donutwrap{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:center}
+#donut{width:11rem;aspect-ratio:1;border-radius:50%;background:var(--line);-webkit-mask:radial-gradient(transparent 52%,#000 53%);mask:radial-gradient(transparent 52%,#000 53%)}
+#legend{flex:1;min-width:14rem}
+#legend li span{min-width:0}
+#legend i{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;margin-right:.4rem}
+.tabs{overflow-x:auto;border-bottom:2px solid var(--line);padding-bottom:.5rem}
+.tabs button{flex:1 0 auto;width:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>My money planner</h1>
+<div id="sum" class="bad"></div>
+<input id="month" type="month" aria-label="Month">
+<nav class="tabs"><button data-t="dash">Dashboard</button><button data-t="home">Entries</button><button data-t="plan">Plan</button><button data-t="charts">Charts</button><button data-t="people">People</button></nav>
+<p id="msg" role="status"></p>
+
+<section id="dash">
+<div class="cards"><div>Income<b id="inc"></b></div><div>Spent<b id="spent"></b></div><div>Saved for goals<b id="saved"></b></div><div>Balance this month<b id="bal"></b></div></div>
+<h2>Where it went</h2><div id="donutwrap"><div id="donut" aria-hidden="true"></div><ul id="legend"></ul></div>
+<h2>Recent transactions</h2><ul id="recent"></ul>
+</section>
+
+<section id="home" hidden>
+
+<form id="f">
+<select id="type" aria-label="Type"><option value="out">Expense</option><option value="in">Income</option></select>
+<input id="amt" type="number" min="0.01" step="0.01" placeholder="Amount ₹" required>
+<select id="cat" aria-label="Category"></select>
+<select id="pay" aria-label="Paid by"><option>UPI</option><option>Cash</option><option>Card</option><option>Bank</option></select>
+<input id="date" type="date" aria-label="Date" required>
+<input id="note" placeholder="Note">
+<label><input id="rep" type="checkbox" style="width:auto"> Repeat monthly</label>
+<button id="add">Add entry</button>
+</form>
+<input id="q" placeholder="Search note, category or payment">
+<select id="filter" aria-label="Filter by category"></select>
+<ul id="list"></ul>
+<form id="catf"><input id="newcat" placeholder="New category" required><input type="submit" value="Add category"></form>
+<h2>Your data</h2>
+<nav><button id="backup">Back up</button><button id="csv">Export CSV</button></nav>
+<label>Restore a backup (replaces current data)<input id="restore" type="file" accept=".json"></label>
+</section>
+
+<section id="plan" hidden>
+<h2>Monthly budgets</h2>
+<form id="budf"><select id="bcat" aria-label="Budget for"></select><input id="bamt" type="number" min="0" placeholder="Limit ₹ (0 removes)" required><button>Set budget</button></form>
+<ul id="budgets"></ul>
+<h2>Savings goals</h2>
+<form id="goalf"><input id="gname" placeholder="Goal, e.g. Phone" required><input id="gamt" type="number" min="1" placeholder="Target ₹" required><button>Add goal</button></form>
+<ul id="goals"></ul>
+<h2>Repeating entries</h2><ul id="reps"></ul>
+</section>
+
+<section id="charts" hidden>
+<h2>Spending by category</h2><ul id="bycat"></ul>
+<h2>Last 6 months</h2><p id="cmp"></p><ul id="trend"></ul>
+</section>
+
+<section id="people" hidden>
+<h2>Lent or borrowed</h2>
+<form id="loanf"><input id="who" placeholder="Name" required><input id="lamt" type="number" min="0.01" step="0.01" placeholder="Amount ₹" required><select id="dir" aria-label="Direction"><option value="lent">I lent</option><option value="owe">I borrowed</option></select><button>Save</button></form>
+<h2>Split a bill you paid</h2>
+<form id="splitf"><input id="stotal" type="number" min="1" step="0.01" placeholder="Bill total ₹" required><input id="friends" placeholder="Friends: Asha, Ravi" required><button>Split equally with me</button></form>
+<ul id="loans"></ul>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const blank={items:[],cats:['Food','Travel','Bills','Shopping','Health','Fun','Salary','Other'],budgets:{},reps:[],goals:[],loans:[]};
+// Keeps entries saved by the first version
+let S={...blank,...(read('expense-data')||{items:(read('expenses')||[]).map(x=>({...x,type:'out',pay:'Cash'}))})};
+const day=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10), thisMonth=day.slice(0,7);
+let editing=null;
+const uid=()=>Date.now()+Math.random();
+const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const shift=(m,n)=>{const [y,mo]=m.split('-').map(Number);return new Date(Date.UTC(y,mo-1+n,1)).toISOString().slice(0,7)};
+const total=(m,type,cat)=>S.items.filter(x=>x.date.startsWith(m)&&x.type===type&&(!cat||x.cat===cat)).reduce((s,x)=>s+x.amt,0);
+function save(){try{localStorage.setItem('expense-data',JSON.stringify(S))}catch(e){$('msg').textContent='This browser isn’t saving data. Back up before closing.'}}
+function commit(){save();render()}
+function runRepeats(){
+  S.reps.forEach(r=>{
+    for(let m=shift(r.last,1);m<=thisMonth;m=shift(m,1)){
+      const last=new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).getUTCDate();
+      const date=m+'-'+String(Math.min(r.day,last)).padStart(2,'0');
+      if(date>day)break;
+      S.items.push({...r.entry,id:uid(),date});r.last=m;
+    }
+  });
+}
+function row(text,buttons=[],bar){
+  const li=document.createElement('li'),s=document.createElement('span');
+  s.textContent=text;li.append(s);
+  buttons.forEach(([label,fn])=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;li.append(b)});
+  if(bar){const p=document.createElement('progress');p.max=bar[1]||1;p.value=bar[0];li.append(p)}
+  return li;
+}
+const fill=(id,rows,empty)=>$(id).replaceChildren(...(rows.length?rows:[row(empty)]));
+const drop=(key,x)=>['Delete',e=>{const b=e.target;if(b.textContent!=='Sure?'){b.textContent='Sure?';return}S[key]=S[key].filter(i=>i!==x);commit()}];
+function options(id,list,first){
+  const old=$(id).value;
+  $(id).replaceChildren(...(first?[new Option(first,'')]:[]),...list.map(c=>new Option(c)));
+  if([...$(id).options].some(o=>o.value===old))$(id).value=old;
+}
+function render(){
+  const m=$('month').value||thisMonth, inc=total(m,'in'), out=total(m,'out');
+  $('bal').textContent=money(inc-out);
+  $('inc').textContent=money(inc);$('spent').textContent=money(out);$('sum').textContent='';
+  $('saved').textContent=money(S.goals.reduce((s,g)=>s+g.saved,0));
+  options('cat',S.cats);options('filter',S.cats,'All categories');options('bcat',S.cats,'Overall');
+  const q=$('q').value.toLowerCase(),f=$('filter').value;
+  fill('list',S.items.filter(x=>x.date.startsWith(m)&&(!f||x.cat===f)&&[x.note,x.cat,x.pay].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>b.date.localeCompare(a.date)).map(x=>row(
+      `${x.type==='in'?'+':'−'}${money(x.amt)} ${x.cat}, ${x.pay}, ${x.date} ${x.note||''}`,
+      [['Edit',()=>{editing=x.id;for(const k of ['type','amt','cat','pay','date','note'])$(k).value=x[k]||'';$('rep').checked=false;$('add').textContent='Save changes';show('home');$('f').scrollIntoView()}],drop('items',x)])),'No entries found.');
+  fill('recent',S.items.filter(x=>x.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)
+    .map(x=>row(`${x.date}  ${x.cat}${x.note?', '+x.note:''}  ${x.type==='in'?'+':'−'}${money(x.amt)}`)),'No transactions this month.');
+  fill('budgets',Object.entries(S.budgets).map(([c,limit])=>{
+    const used=total(m,'out',c),pct=used/limit;
+    const li=row(`${c||'Overall'}: ${money(used)} of ${money(limit)}${pct>1?', over budget':pct>=.8?', close to limit':''}`,[['Remove',()=>{delete S.budgets[c];commit()}]],[used,limit]);
+    if(pct>=.8)li.className='bad';return li;
+  }),'No budgets set.');
+  const warn=Object.entries(S.budgets).filter(([c,l])=>total(m,'out',c)>=.8*l).map(([c])=>c||'Overall');
+  if(warn.length){$('sum').textContent='Check budget: '+warn.join(', ')}
+  fill('goals',S.goals.map(g=>{
+    const li=row(`${g.name}: ${money(g.saved)} of ${money(g.target)}`,[],[g.saved,g.target]),i=document.createElement('input'),b=document.createElement('button');
+    i.type='number';i.placeholder='Saved ₹';b.textContent='Add';
+    b.onclick=()=>{g.saved=Math.max(0,g.saved+(+i.value||0));commit()};
+    const [label,fn]=drop('goals',g),d=document.createElement('button');d.textContent=label;d.onclick=fn;
+    li.append(i,b,d);return li;
+  }),'No goals yet.');
+  fill('reps',S.reps.map(r=>row(`${money(r.entry.amt)} ${r.entry.cat} on day ${r.day} ${r.entry.note}`,[drop('reps',r)])),'Nothing repeats yet.');
+  const cats=S.cats.map(c=>[c,total(m,'out',c)]).filter(c=>c[1]).sort((a,b)=>b[1]-a[1]);
+  fill('bycat',cats.map(([c,v])=>row(`${c}: ${money(v)}`,[],[v,out])),'No spending this month.');
+  const colors=['#8a9a6e','#e9a7a4','#d8bd8a','#c98f86','#a9bfae','#f1c7b8','#b7a7c4','#9c8b74'];
+  let at=0;
+  const slices=cats.map(([c,v],i)=>{const from=at;at+=v/out*100;return `${colors[i%8]} ${from}% ${at}%`});
+  $('donut').style.background=slices.length?`conic-gradient(${slices})`:'';
+  fill('legend',cats.map(([c,v],i)=>{const li=row(`${c}: ${money(v)} (${Math.round(v/out*100)}%)`),d=document.createElement('i');d.style.background=colors[i%8];li.firstChild.prepend(d);return li}),'Add an expense to see the chart.');
+  const months=[-5,-4,-3,-2,-1,0].map(n=>shift(m,n)),vals=months.map(x=>total(x,'out'));
+  fill('trend',months.map((x,i)=>row(`${x}: ${money(vals[i])}`,[],[vals[i],Math.max(...vals)])));
+  const diff=vals[5]-vals[4];
+  $('cmp').textContent=`You spent ${money(Math.abs(diff))} ${diff>0?'more':'less'} than the month before.`;
+  fill('loans',S.loans.map(l=>row(l.dir==='lent'?`${l.who} owes you ${money(l.amt)}`:`You owe ${l.who} ${money(l.amt)}`,[['Settled',()=>{S.loans=S.loans.filter(i=>i!==l);commit()}]])),'Nothing pending.');
+}
+const submit=(id,fn)=>$(id).onsubmit=e=>{e.preventDefault();fn();e.target.reset();$('date').value=day;commit()};
+submit('f',()=>{
+  const x={id:editing||uid(),type:$('type').value,amt:+$('amt').value,cat:$('cat').value,pay:$('pay').value,date:$('date').value,note:$('note').value.trim()};
+  S.items=S.items.filter(i=>i.id!==editing).concat(x);
+  if($('rep').checked)S.reps.push({entry:x,day:+x.date.slice(8),last:x.date.slice(0,7)});
+  $('month').value=x.date.slice(0,7);editing=null;$('add').textContent='Add entry';runRepeats();
+});
+submit('catf',()=>{const c=$('newcat').value.trim();if(c&&!S.cats.includes(c))S.cats.push(c)});
+submit('budf',()=>{const c=$('bcat').value,v=+$('bamt').value;if(v)S.budgets[c]=v;else delete S.budgets[c]});
+submit('goalf',()=>S.goals.push({name:$('gname').value,target:+$('gamt').value,saved:0}));
+submit('loanf',()=>S.loans.push({who:$('who').value,amt:+$('lamt').value,dir:$('dir').value}));
+submit('splitf',()=>{
+  const names=$('friends').value.split(',').map(n=>n.trim()).filter(Boolean);
+  const share=Math.round($('stotal').value*100/(names.length+1))/100;
+  names.forEach(who=>S.loans.push({who,amt:share,dir:'lent'}));
+  const mine=Math.round(($('stotal').value-share*names.length)*100)/100;
+  S.items.push({id:uid(),type:'out',amt:mine,cat:'Other',pay:'UPI',date:day,note:'My share of a split bill'});
+});
+async function download(filename,data){
+  try{
+    if(window.claude){const d=await window.claude.use('downloads');if(d)await d.save({filename,data});return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();
+  }catch(e){$('msg').textContent='The file wasn’t saved.'}
+}
+$('backup').onclick=()=>download('expense-backup.json',JSON.stringify(S));
+$('csv').onclick=()=>{
+  const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  download('expenses.csv','\ufeff'+[['Date','Type','Amount','Category','Paid by','Note'],...S.items.map(x=>[x.date,x.type==='in'?'Income':'Expense',x.amt,x.cat,x.pay,x.note])].map(r=>r.map(cell).join(',')).join('\n'));
+};
+$('restore').onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(d.items))throw 0;
+    S={...blank,...d};commit();$('msg').textContent='Backup restored.';
+  }catch(err){$('msg').textContent='That file isn’t a backup from this app.'}
+};
+const tabs=document.querySelectorAll('[data-t]');
+function show(t){tabs.forEach(b=>{$(b.dataset.t).hidden=b.dataset.t!==t;b.setAttribute('aria-pressed',b.dataset.t===t)})}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
+['month','q','filter'].forEach(id=>$(id).oninput=render);
+$('month').value=thisMonth;$('date').value=day;
+show('dash');runRepeats();commit();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
